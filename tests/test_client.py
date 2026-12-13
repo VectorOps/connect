@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from pydantic import ValidationError
 
 from connect.auth import AuthContext, ResolvedAuth
 from connect.auth import BearerTokenAuth
@@ -157,6 +158,123 @@ async def test_async_client_generate_uses_default_provider_registry() -> None:
     assert response.content[0].text == "pong"
     assert response.usage.total_tokens == 2
     assert session.requests[0]["headers"]["Authorization"] == "Bearer test-token"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("provider_options", [{}, {"store": True}])
+async def test_store_response_overrides_openai_storage_defaults(provider_options: dict) -> None:
+    session = _FakeClientSession()
+    model = ModelSpec(
+        provider="openai",
+        model="gpt-4.1-mini",
+        api_family="openai-responses",
+        protocol_defaults={"store": True},
+    )
+    async with AsyncLLMClient(http_client=session, model_registry=ModelRegistry([model])) as client:
+        for store_response in (None, False):
+            await client.generate(
+                model,
+                GenerateRequest(messages=[UserMessage(content="ping")]),
+                options=RequestOptions(
+                    auth=BearerTokenAuth("test-token"),
+                    store_response=store_response,
+                    provider_options=provider_options,
+                ),
+            )
+
+    assert [call["json"]["store"] for call in session.requests] == [True, False]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("provider", "api_family", "store_response"),
+    [("openai", "openai-responses", True), ("chatgpt", "chatgpt-responses", False)],
+)
+async def test_store_response_serializes_supported_explicit_values(
+    provider: str, api_family: str, store_response: bool,
+) -> None:
+    session = _FakeClientSession()
+    model = ModelSpec(provider=provider, model="test-model", api_family=api_family)
+    async with AsyncLLMClient(http_client=session) as client:
+        await client.generate(
+            model,
+            GenerateRequest(messages=[UserMessage(content="ping")]),
+            options=RequestOptions(
+                auth=BearerTokenAuth("test-token"),
+                store_response=store_response,
+                provider_options={"store": not store_response},
+            ),
+        )
+
+    payload = session.requests[0]["json"]
+    assert payload["store"] is store_response
+    assert "store_response" not in payload
+
+
+def test_cyber_mode_defaults_to_plain_string() -> None:
+    assert RequestOptions.model_fields["cyber_mode"].annotation is str
+    assert RequestOptions().model_dump()["cyber_mode"] == "default"
+
+
+@pytest.mark.parametrize("mode", ["unknown", "BLUE", "", True, b"blue", None])
+def test_cyber_mode_rejects_invalid_values(mode: object) -> None:
+    with pytest.raises(ValidationError, match="cyber_mode"):
+        RequestOptions.model_validate({"cyber_mode": mode})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("store_response", [None, False])
+async def test_cyber_modes_only_change_access_programs(store_response: bool | None) -> None:
+    session = _FakeClientSession()
+    auth = BearerTokenAuth("test-token")
+    model = ModelSpec(provider="openai", model="gpt-4.1-mini", api_family="openai-responses")
+    request = GenerateRequest(messages=[UserMessage(content="ping")])
+    async with AsyncLLMClient(http_client=session) as client:
+        for mode in ("default", "blue", "red"):
+            await client.generate(
+                model,
+                request,
+                options=RequestOptions(auth=auth, cyber_mode=mode, store_response=store_response),
+            )
+
+    default_payload, blue_payload, red_payload = (call["json"] for call in session.requests)
+    expected_payload = {**default_payload, "access_programs": {"cyber": "daybreak_blue"}}
+    assert blue_payload == red_payload == expected_payload
+    assert default_payload["model"] == model.model
+    assert "access_programs" not in default_payload
+    assert "cyber_mode" not in default_payload
+    if store_response is None:
+        assert "store" not in default_payload
+    else:
+        assert default_payload["store"] is store_response
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("provider", "api_family", "store_response"),
+    [
+        ("chatgpt", "chatgpt-responses", True),
+        ("openrouter", "openai-responses", True),
+        ("anthropic", "anthropic-messages", False),
+        ("gemini", "gemini-generate-content", False),
+    ],
+)
+async def test_unsupported_response_storage_fails_before_auth(
+    provider: str, api_family: str, store_response: bool,
+) -> None:
+    session = _FakeClientSession()
+    auth = _ContextAwareAuth()
+    model = ModelSpec(provider=provider, model="test-model", api_family=api_family)
+    async with AsyncLLMClient(http_client=session) as client:
+        with pytest.raises(ValueError, match=f"store_response={store_response} is not supported"):
+            await client.generate(
+                model,
+                GenerateRequest(messages=[UserMessage(content="ping")]),
+                options=RequestOptions(auth=auth, store_response=store_response),
+            )
+
+    assert not auth.contexts
+    assert not session.requests
 
 
 @pytest.mark.asyncio

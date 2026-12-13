@@ -28,7 +28,7 @@ from ..types import (
     UsageEvent,
     UserMessage,
 )
-from .base import BaseProviderAdapter
+from .base import BaseProviderAdapter, validate_provider_request_options
 
 
 class OpenAIProvider(BaseProviderAdapter):
@@ -36,6 +36,7 @@ class OpenAIProvider(BaseProviderAdapter):
     api_family = "openai-responses"
     default_base_url = "https://api.openai.com/v1"
     stream_path = "/responses"
+    response_storage_values = frozenset({False, True})
 
     def build_usage(
         self,
@@ -123,7 +124,10 @@ class OpenAIProvider(BaseProviderAdapter):
         if isinstance(payload, dict):
             code = str(payload.get("code") or payload.get("type") or code)
             message = str(payload.get("message") or message)
-            if code == "server_is_overloaded" or payload.get("type") == "service_unavailable_error":
+            if (
+                code == "server_is_overloaded"
+                or payload.get("type") == "service_unavailable_error"
+            ):
                 retryable = True
 
         return make_error_info(
@@ -142,6 +146,7 @@ class OpenAIProvider(BaseProviderAdapter):
         request: GenerateRequest,
         options: RequestOptions,
     ) -> dict[str, Any]:
+        validate_provider_request_options(self, model, options)
         payload: dict[str, Any] = {
             "model": model.model,
             "stream": True,
@@ -222,6 +227,19 @@ class OpenAIProvider(BaseProviderAdapter):
         for option_name, option_value in protocol_defaults.items():
             if option_name not in {"headers"} and option_name not in payload:
                 payload[option_name] = option_value
+
+        if options.store_response is not None:
+            payload["store"] = options.store_response
+
+        if options.cyber_mode:
+            if options.cyber_mode == "blue":
+                payload["access_programs"] = {
+                    "cyber": "daybreak_blue",
+                }
+            elif options.cyber_mode == "red":
+                payload["access_programs"] = {
+                    "cyber": "daybreak_blue",
+                }
 
         return payload
 

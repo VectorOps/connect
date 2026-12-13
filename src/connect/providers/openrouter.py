@@ -9,6 +9,7 @@ from .openai import OpenAIProvider
 class OpenRouterProvider(OpenAIProvider):
     provider_name = "openrouter"
     default_base_url = "https://openrouter.ai/api/v1"
+    response_storage_values = frozenset({False})
 
     def build_headers(
         self,

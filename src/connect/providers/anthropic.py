@@ -22,7 +22,7 @@ from ..types import (
     Usage,
     UserMessage,
 )
-from .base import BaseProviderAdapter
+from .base import BaseProviderAdapter, validate_provider_request_options
 
 
 class AnthropicProvider(BaseProviderAdapter):
@@ -137,6 +137,7 @@ class AnthropicProvider(BaseProviderAdapter):
         request: GenerateRequest,
         options: RequestOptions,
     ) -> dict[str, Any]:
+        validate_provider_request_options(self, model, options)
         payload: dict[str, Any] = {
             "model": model.model,
             "stream": True,

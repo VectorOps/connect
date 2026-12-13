@@ -13,6 +13,7 @@ class ChatGPTProvider(OpenAIProvider):
     api_family = "chatgpt-responses"
     default_base_url = "https://chatgpt.com/backend-api"
     stream_path = "/codex/responses"
+    response_storage_values = frozenset({False})
     excluded_payload_parameters = {
         "temperature",
         "store",

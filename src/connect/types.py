@@ -383,6 +383,8 @@ class RequestOptions(pydantic.BaseModel):
     headers: dict[str, str] = pydantic.Field(default_factory=dict)
     auth: TransportAuth | None = None
     idempotency_key: str | None = None
+    cyber_mode: str = pydantic.Field(default="default", strict=True, pattern=r"^(default|blue|red)$")
+    store_response: bool | None = None
     provider_options: dict[str, typing.Any] = pydantic.Field(default_factory=dict)
     transport_options: dict[str, typing.Any] = pydantic.Field(default_factory=dict)
 

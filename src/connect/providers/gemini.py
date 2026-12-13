@@ -25,7 +25,7 @@ from ..types import (
     Usage,
     UserMessage,
 )
-from .base import BaseProviderAdapter
+from .base import BaseProviderAdapter, validate_provider_request_options
 
 
 class GeminiProvider(BaseProviderAdapter):
@@ -192,6 +192,7 @@ class GeminiProvider(BaseProviderAdapter):
         request: GenerateRequest,
         options: RequestOptions,
     ) -> dict[str, Any]:
+        validate_provider_request_options(self, model, options)
         generation_config: dict[str, Any] = {}
         if request.temperature is not None:
             generation_config["temperature"] = request.temperature

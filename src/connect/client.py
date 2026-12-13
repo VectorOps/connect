@@ -9,6 +9,7 @@ import aiohttp
 from .auth import AuthContext, resolve_transport_auth
 from .auth_router import AuthCredentialManager, DynamicAuthRouter
 from .exceptions import ConnectError, exception_from_error_info
+from .providers.base import validate_provider_request_options
 from .registry import (
     ModelRegistry,
     ProviderRegistry,
@@ -142,6 +143,7 @@ class AsyncLLMClient:
         first_token_emitted = False
 
         provider_adapter = self.provider_registry.get(resolved_model.provider)
+        validate_provider_request_options(provider_adapter, resolved_model, options)
         auth = options.auth or self.auth_router
         auth_context = AuthContext(
             provider=resolved_model.provider,

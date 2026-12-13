@@ -40,11 +40,32 @@ class ProviderAdapter(typing.Protocol):
         ...
 
 
+def validate_provider_request_options(
+    adapter: object,
+    model: ModelSpec,
+    options: RequestOptions,
+) -> None:
+    if options.store_response is None:
+        return
+    supports_storage = getattr(adapter, "supports_response_storage", None)
+    if supports_storage is None or not supports_storage(model, options.store_response):
+        route = f"{model.provider}/{model.model}"
+        raise ValueError(f"store_response={options.store_response} is not supported for {route}")
+
+
 class BaseProviderAdapter:
     provider_name = ""
     api_family = ""
     default_base_url: str | None = None
     stream_path = "/"
+    response_storage_values: frozenset[bool] = frozenset()
+
+    def supports_response_storage(self, model: ModelSpec, store: bool) -> bool:
+        return (
+            model.provider == self.provider_name
+            and model.api_family == self.api_family
+            and store in self.response_storage_values
+        )
 
     def resolve_base_url(self, model: ModelSpec) -> str:
         return model.base_url or self.default_base_url or ""
